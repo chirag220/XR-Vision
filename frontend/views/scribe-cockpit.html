@@ -46,6 +46,10 @@
                     aria-live="polite" aria-label="Connection status: Connecting">
                     Connecting
                 </span>
+                <!-- EHR Button -->
+                <button id="ehrButton" class="ehr-button" title="Open EHR Patient Lookup">
+                    EHR
+                </button>
             </div>
         </div>
 
@@ -100,6 +104,64 @@
             </main>
         </div>
     </div>
+
+    <!-- EHR Sidebar -->
+    <div id="ehrSidebar" class="ehr-sidebar">
+        <div class="ehr-sidebar-header">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xl font-semibold text-white">EHR Patient</h2>
+                <button id="ehrCloseButton" class="ehr-close-button" title="Close EHR Sidebar">
+                    <svg width="24" height="24" fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="ehr-sidebar-content">
+            <!-- Initial State: MRN Input -->
+            <div id="ehrInitialState" class="ehr-initial-state">
+                <label for="mrnInput" class="ehr-label">Enter Patient MRN</label>
+                <input type="text" id="mrnInput" class="ehr-input" placeholder="e.g., MRN-000001" />
+                <button id="mrnSearchButton" class="ehr-search-button">Search</button>
+                <div id="ehrError" class="ehr-error" style="display: none;"></div>
+            </div>
+
+            <!-- Patient Data State -->
+            <div id="ehrPatientState" class="ehr-patient-state" style="display: none;">
+                <!-- Patient Header -->
+                <div class="ehr-patient-header">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 id="patientName" class="text-xl font-bold text-white"></h3>
+                        <span class="ehr-demo-badge">DEMO</span>
+                    </div>
+                    <div id="patientMRN" class="text-sm text-gray-400"></div>
+                </div>
+
+                <!-- Patient Details -->
+                <div class="ehr-patient-details">
+                    <div id="patientBasicInfo" class="ehr-info-section"></div>
+                    <div id="patientContactInfo" class="ehr-info-section"></div>
+                </div>
+
+                <!-- Notes Section -->
+                <div class="ehr-notes-section">
+                    <h4 class="text-lg font-semibold text-white mb-3">Clinical Notes</h4>
+                    <div class="ehr-notes-container">
+                        <!-- Notes List (Left) -->
+                        <div id="notesList" class="ehr-notes-list"></div>
+                        <!-- Note Detail (Right) -->
+                        <div id="noteDetail" class="ehr-note-detail">
+                            <div class="text-gray-400 text-sm">Select a note to view details</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Overlay for sidebar -->
+    <div id="ehrOverlay" class="ehr-overlay"></div>
 
     <!-- Cockpit logic -->
     <script src="/public/js/scribe-cockpit.js"></script>

@@ -1353,3 +1353,219 @@ function escapeHtml(str) {
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", "&#039;");
 }
+
+
+// ==========================
+// EHR Integration
+// ==========================
+
+// DOM Elements
+const ehrButton = document.getElementById('ehrButton');
+const ehrSidebar = document.getElementById('ehrSidebar');
+const ehrOverlay = document.getElementById('ehrOverlay');
+const ehrCloseButton = document.getElementById('ehrCloseButton');
+const mrnInput = document.getElementById('mrnInput');
+const mrnSearchButton = document.getElementById('mrnSearchButton');
+const ehrError = document.getElementById('ehrError');
+const ehrInitialState = document.getElementById('ehrInitialState');
+const ehrPatientState = document.getElementById('ehrPatientState');
+const patientName = document.getElementById('patientName');
+const patientMRN = document.getElementById('patientMRN');
+const patientBasicInfo = document.getElementById('patientBasicInfo');
+const patientContactInfo = document.getElementById('patientContactInfo');
+const notesList = document.getElementById('notesList');
+const noteDetail = document.getElementById('noteDetail');
+
+// State
+let currentPatientData = null;
+let currentNotes = [];
+
+// Open/Close Sidebar
+function openEhrSidebar() {
+  ehrSidebar.classList.add('active');
+  ehrOverlay.classList.add('active');
+}
+
+function closeEhrSidebar() {
+  ehrSidebar.classList.remove('active');
+  ehrOverlay.classList.remove('active');
+}
+
+// Event Listeners
+ehrButton.addEventListener('click', openEhrSidebar);
+ehrCloseButton.addEventListener('click', closeEhrSidebar);
+ehrOverlay.addEventListener('click', closeEhrSidebar);
+
+// Search MRN
+async function searchMRN() {
+  const mrn = (mrnInput.value || '').trim();
+  
+  if (!mrn) {
+    showError('Please enter an MRN');
+    return;
+  }
+
+  hideError();
+  mrnSearchButton.textContent = 'Searching...';
+  mrnSearchButton.disabled = true;
+
+  try {
+    const response = await fetch(`${SERVER_URL}/ehr/${encodeURIComponent(mrn)}`);
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to fetch patient data');
+    }
+
+    const data = await response.json();
+    
+    if (!data.success) {
+      throw new Error('Invalid response from server');
+    }
+
+    currentPatientData = data.patient;
+    currentNotes = data.notes || [];
+    
+    displayPatientData();
+    
+  } catch (err) {
+    console.error('[EHR] Search error:', err);
+    showError(err.message || 'Failed to fetch patient data');
+  } finally {
+    mrnSearchButton.textContent = 'Search';
+    mrnSearchButton.disabled = false;
+  }
+}
+
+// Display Functions
+function displayPatientData() {
+  const p = currentPatientData;
+  
+  // Show patient state, hide initial state
+  ehrInitialState.style.display = 'none';
+  ehrPatientState.style.display = 'flex';
+  
+  // Patient Header
+  patientName.textContent = `${p.firstName || ''} ${p.lastName || ''}`.trim() || 'Unknown Patient';
+  patientMRN.textContent = `MRN: ${p.mrn || 'N/A'}`;
+  
+  // Basic Info
+  const dob = p.dob ? new Date(p.dob).toLocaleDateString() : 'N/A';
+  const age = p.dob ? calculateAge(p.dob) : 'N/A';
+  
+  patientBasicInfo.innerHTML = `
+    <h4>Demographics</h4>
+    <p><strong>DOB:</strong> ${escapeHtml(dob)} (${age}y)</p>
+    <p><strong>Gender:</strong> ${escapeHtml(p.gender || 'N/A')}</p>
+  `;
+  
+  // Contact Info
+  patientContactInfo.innerHTML = `
+    <h4>Contact</h4>
+    <p><strong>Phone:</strong> ${escapeHtml(p.phone || 'N/A')}</p>
+    <p><strong>Email:</strong> ${escapeHtml(p.email || 'N/A')}</p>
+    <p><strong>Address:</strong> ${escapeHtml(p.address || 'N/A')}</p>
+    ${p.city || p.state || p.zipCode ? `<p>${escapeHtml(p.city || '')}, ${escapeHtml(p.state || '')} ${escapeHtml(p.zipCode || '')}</p>` : ''}
+  `;
+  
+  // Notes List
+  displayNotesList();
+}
+
+function displayNotesList() {
+  notesList.innerHTML = '';
+  noteDetail.innerHTML = '<div class="text-gray-400 text-sm">Select a note to view details</div>';
+  
+  if (!currentNotes || currentNotes.length === 0) {
+    notesList.innerHTML = '<div class="text-gray-400 text-sm p-2">No notes available</div>';
+    return;
+  }
+  
+  currentNotes.forEach((note, index) => {
+    const noteItem = document.createElement('div');
+    noteItem.className = 'ehr-note-item';
+    noteItem.textContent = `Note ${index + 1}`;
+    noteItem.dataset.index = index;
+    
+    noteItem.addEventListener('click', () => {
+      // Remove active class from all
+      notesList.querySelectorAll('.ehr-note-item').forEach(item => {
+        item.classList.remove('active');
+      });
+      // Add active to clicked
+      noteItem.classList.add('active');
+      // Display note
+      displayNoteDetail(note);
+    });
+    
+    notesList.appendChild(noteItem);
+  });
+}
+
+function displayNoteDetail(note) {
+  const createdDate = note.created_on ? new Date(note.created_on).toLocaleString() : 'N/A';
+  const updatedDate = note.updated_on ? new Date(note.updated_on).toLocaleString() : 'N/A';
+  
+  noteDetail.innerHTML = `
+    <h5>Note Details</h5>
+    <p><strong>Type:</strong> ${escapeHtml(note.note_type || 'N/A')}</p>
+    <p><strong>Created:</strong> ${escapeHtml(createdDate)}</p>
+    <p><strong>Updated:</strong> ${escapeHtml(updatedDate)}</p>
+    <p><strong>Created By:</strong> ${escapeHtml(note.created_by || 'N/A')}</p>
+    <p><strong>Queue:</strong> ${escapeHtml(note.queue || 'N/A')}</p>
+    <div class="note-text">
+      ${escapeHtml(note.note_text || 'No note text available')}
+    </div>
+  `;
+}
+
+// Error Handling
+function showError(message) {
+  ehrError.textContent = message;
+  ehrError.style.display = 'block';
+}
+
+function hideError() {
+  ehrError.style.display = 'none';
+  ehrError.textContent = '';
+}
+
+// Utility Functions
+function calculateAge(dob) {
+  try {
+    const birthDate = new Date(dob);
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    
+    return age;
+  } catch {
+    return 'N/A';
+  }
+}
+
+// Wire Search Button
+mrnSearchButton.addEventListener('click', searchMRN);
+mrnInput.addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') {
+    searchMRN();
+  }
+});
+
+// Reset sidebar when closed
+ehrCloseButton.addEventListener('click', () => {
+  setTimeout(() => {
+    ehrInitialState.style.display = 'flex';
+    ehrPatientState.style.display = 'none';
+    mrnInput.value = '';
+    hideError();
+    currentPatientData = null;
+    currentNotes = [];
+  }, 300); // Wait for animation
+});
+
+console.log('[SCRIBE] EHR integration initialized');

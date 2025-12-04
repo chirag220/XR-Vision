@@ -13,7 +13,7 @@ const axios = require('axios'); // for SOAP note generation
 const sql = require('mssql');   // MSSQL driver
 const { Sequelize } = require('sequelize');
 
-const { sequelize, connectToDatabase, closeDatabase } = require('./database/database-config');
+const { sequelize, oncSequelize, connectToDatabase, closeDatabase } = require('./database/database-config');
 
 
 const dotenv = require('dotenv');
@@ -605,6 +605,92 @@ app.post('/api/medications/availability', async (req, res) => {
   } catch (err) {
     derr('[MEDICATION_API] Error:', err);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// EHR Integration Endpoint
+app.get('/ehr/:mrn', async (req, res) => {
+  dlog('[EHR_API] request received');
+  try {
+    const { mrn } = req.params;
+
+    if (!mrn) {
+      return res.status(400).json({ error: 'MRN parameter is required' });
+    }
+
+    dlog(`[EHR_API] Fetching data for MRN: ${mrn}`);
+
+    // Query 1: Get user_id from oncDB.dbo.users
+    const userQuery = `
+      SELECT [user_id], [mrn_no], [first_name], [last_name], [dob], [gender],
+             [phone], [email], [address], [city], [state], [zip_code]
+      FROM dbo.users
+      WHERE mrn_no LIKE :mrn
+    `;
+
+    const users = await oncSequelize.query(userQuery, {
+      replacements: { mrn: `%${mrn}%` },
+      type: Sequelize.QueryTypes.SELECT
+    });
+
+    if (!users || users.length === 0) {
+      return res.status(404).json({ error: 'Patient not found', mrn });
+    }
+
+    const user = users[0];
+    dlog(`[EHR_API] Found user: ${user.user_id}`);
+
+    // Query 2: Get notes for this user_id
+    const notesQuery = `
+      SELECT *
+      FROM dbo.notes
+      WHERE status = 1
+        AND queue = 'APP'
+        AND patient_id IN (
+          SELECT [user_id] FROM dbo.users WHERE mrn_no LIKE :mrn
+        )
+      ORDER BY created_on DESC
+    `;
+
+    const notes = await oncSequelize.query(notesQuery, {
+      replacements: { mrn: `%${mrn}%` },
+      type: Sequelize.QueryTypes.SELECT
+    });
+
+    dlog(`[EHR_API] Found ${notes.length} note(s) for user ${user.user_id}`);
+
+    // Return combined data
+    res.json({
+      success: true,
+      patient: {
+        user_id: user.user_id,
+        mrn: user.mrn_no,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        dob: user.dob,
+        gender: user.gender,
+        phone: user.phone,
+        email: user.email,
+        address: user.address,
+        city: user.city,
+        state: user.state,
+        zipCode: user.zip_code
+      },
+      notes: notes.map(note => ({
+        note_id: note.note_id,
+        patient_id: note.patient_id,
+        note_text: note.note_text,
+        note_type: note.note_type,
+        created_on: note.created_on,
+        created_by: note.created_by,
+        updated_on: note.updated_on,
+        status: note.status,
+        queue: note.queue
+      }))
+    });
+  } catch (err) {
+    derr('[EHR_API] Error:', err);
+    res.status(500).json({ error: 'Internal server error', message: err.message });
   }
 });
 
