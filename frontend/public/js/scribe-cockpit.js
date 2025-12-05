@@ -1355,6 +1355,8 @@ function escapeHtml(str) {
 }
 
 
+
+
 // ==========================
 // EHR Integration
 // ==========================
@@ -1399,7 +1401,7 @@ ehrOverlay.addEventListener('click', closeEhrSidebar);
 // Search MRN
 async function searchMRN() {
   const mrn = (mrnInput.value || '').trim();
-  
+
   if (!mrn) {
     showError('Please enter an MRN');
     return;
@@ -1410,24 +1412,24 @@ async function searchMRN() {
   mrnSearchButton.disabled = true;
 
   try {
-    const response = await fetch(`${SERVER_URL}/ehr/${encodeURIComponent(mrn)}`);
-    
+    const response = await fetch(SERVER_URL + '/ehr/' + encodeURIComponent(mrn));
+
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.error || 'Failed to fetch patient data');
     }
 
     const data = await response.json();
-    
+
     if (!data.success) {
       throw new Error('Invalid response from server');
     }
 
     currentPatientData = data.patient;
     currentNotes = data.notes || [];
-    
+
     displayPatientData();
-    
+
   } catch (err) {
     console.error('[EHR] Search error:', err);
     showError(err.message || 'Failed to fetch patient data');
@@ -1440,34 +1442,28 @@ async function searchMRN() {
 // Display Functions
 function displayPatientData() {
   const p = currentPatientData;
-  
+
   // Show patient state, hide initial state
   ehrInitialState.style.display = 'none';
   ehrPatientState.style.display = 'flex';
-  
+
   // Patient Header
-  patientName.textContent = `${p.firstName || ''} ${p.lastName || ''}`.trim() || 'Unknown Patient';
-  patientMRN.textContent = `MRN: ${p.mrn || 'N/A'}`;
-  
+  patientName.textContent = p.name || 'Unknown Patient';
+  patientMRN.textContent = 'MRN: ' + (p.mrn || 'N/A');
+
   // Basic Info
-  const dob = p.dob ? new Date(p.dob).toLocaleDateString() : 'N/A';
-  const age = p.dob ? calculateAge(p.dob) : 'N/A';
-  
-  patientBasicInfo.innerHTML = `
-    <h4>Demographics</h4>
-    <p><strong>DOB:</strong> ${escapeHtml(dob)} (${age}y)</p>
-    <p><strong>Gender:</strong> ${escapeHtml(p.gender || 'N/A')}</p>
-  `;
-  
+  const createdDate = p.created_on ? new Date(p.created_on).toLocaleDateString() : 'N/A';
+
+  patientBasicInfo.innerHTML = '<h4>Patient Information</h4>' +
+    '<p><strong>User ID:</strong> ' + escapeHtml(String(p.user_id || 'N/A')) + '</p>' +
+    '<p><strong>Status:</strong> ' + escapeHtml(String(p.status || 'N/A')) + '</p>' +
+    '<p><strong>Registered:</strong> ' + escapeHtml(createdDate) + '</p>';
+
   // Contact Info
-  patientContactInfo.innerHTML = `
-    <h4>Contact</h4>
-    <p><strong>Phone:</strong> ${escapeHtml(p.phone || 'N/A')}</p>
-    <p><strong>Email:</strong> ${escapeHtml(p.email || 'N/A')}</p>
-    <p><strong>Address:</strong> ${escapeHtml(p.address || 'N/A')}</p>
-    ${p.city || p.state || p.zipCode ? `<p>${escapeHtml(p.city || '')}, ${escapeHtml(p.state || '')} ${escapeHtml(p.zipCode || '')}</p>` : ''}
-  `;
-  
+  patientContactInfo.innerHTML = '<h4>Contact Information</h4>' +
+    '<p><strong>Email:</strong> ' + escapeHtml(p.email || 'N/A') + '</p>' +
+    '<p><strong>Mobile:</strong> ' + escapeHtml(p.mobile || 'N/A') + '</p>';
+
   // Notes List
   displayNotesList();
 }
@@ -1475,48 +1471,58 @@ function displayPatientData() {
 function displayNotesList() {
   notesList.innerHTML = '';
   noteDetail.innerHTML = '<div class="text-gray-400 text-sm">Select a note to view details</div>';
-  
+
   if (!currentNotes || currentNotes.length === 0) {
     notesList.innerHTML = '<div class="text-gray-400 text-sm p-2">No notes available</div>';
     return;
   }
-  
+
   currentNotes.forEach((note, index) => {
     const noteItem = document.createElement('div');
     noteItem.className = 'ehr-note-item';
-    noteItem.textContent = `Note ${index + 1}`;
+    noteItem.textContent = 'Note ' + (index + 1);
     noteItem.dataset.index = index;
-    
+
     noteItem.addEventListener('click', () => {
-      // Remove active class from all
       notesList.querySelectorAll('.ehr-note-item').forEach(item => {
         item.classList.remove('active');
       });
-      // Add active to clicked
       noteItem.classList.add('active');
-      // Display note
       displayNoteDetail(note);
     });
-    
+
     notesList.appendChild(noteItem);
   });
 }
 
+function buildSoapSection(title, content, color) {
+  if (!content) return '';
+  return '<div style="margin-bottom: 12px;">' +
+    '<strong style="color: ' + color + ';">' + title + ':</strong>' +
+    '<div class="note-text">' + escapeHtml(content) + '</div>' +
+    '</div>';
+}
+
 function displayNoteDetail(note) {
   const createdDate = note.created_on ? new Date(note.created_on).toLocaleString() : 'N/A';
-  const updatedDate = note.updated_on ? new Date(note.updated_on).toLocaleString() : 'N/A';
-  
-  noteDetail.innerHTML = `
-    <h5>Note Details</h5>
-    <p><strong>Type:</strong> ${escapeHtml(note.note_type || 'N/A')}</p>
-    <p><strong>Created:</strong> ${escapeHtml(createdDate)}</p>
-    <p><strong>Updated:</strong> ${escapeHtml(updatedDate)}</p>
-    <p><strong>Created By:</strong> ${escapeHtml(note.created_by || 'N/A')}</p>
-    <p><strong>Queue:</strong> ${escapeHtml(note.queue || 'N/A')}</p>
-    <div class="note-text">
-      ${escapeHtml(note.note_text || 'No note text available')}
-    </div>
-  `;
+
+  let html = '<h5>Clinical Note</h5>' +
+    '<p><strong>Created:</strong> ' + escapeHtml(createdDate) + '</p>' +
+    '<p><strong>Doctor ID:</strong> ' + escapeHtml(String(note.doctor_id || 'N/A')) + '</p>' +
+    '<p><strong>Scribe ID:</strong> ' + escapeHtml(String(note.scribe_id || 'N/A')) + '</p>' +
+    '<div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.1);">';
+
+  html += buildSoapSection('Chief Complaints', note.chief_complaints, '#fbbf24');
+  html += buildSoapSection('HPI', note.hpi, '#60a5fa');
+  html += buildSoapSection('Subjective', note.subjective, '#34d399');
+  html += buildSoapSection('Objective', note.objective, '#f87171');
+  html += buildSoapSection('Assessment', note.assessment, '#fb923c');
+  html += buildSoapSection('Plan', note.plan, '#818cf8');
+  html += buildSoapSection('Medication', note.medication, '#a78bfa');
+  html += buildSoapSection('Medical Terms', note.medical_terms, '#f472b6');
+
+  html += '</div>';
+  noteDetail.innerHTML = html;
 }
 
 // Error Handling
@@ -1528,24 +1534,6 @@ function showError(message) {
 function hideError() {
   ehrError.style.display = 'none';
   ehrError.textContent = '';
-}
-
-// Utility Functions
-function calculateAge(dob) {
-  try {
-    const birthDate = new Date(dob);
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
-    }
-    
-    return age;
-  } catch {
-    return 'N/A';
-  }
 }
 
 // Wire Search Button
@@ -1565,7 +1553,7 @@ ehrCloseButton.addEventListener('click', () => {
     hideError();
     currentPatientData = null;
     currentNotes = [];
-  }, 300); // Wait for animation
+  }, 300);
 });
 
 console.log('[SCRIBE] EHR integration initialized');

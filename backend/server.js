@@ -620,15 +620,14 @@ app.get('/ehr/:mrn', async (req, res) => {
 
     dlog(`[EHR_API] Fetching data for MRN: ${mrn}`);
 
-    // Query 1: Get user_id from oncDB.dbo.users
+    // Query 1: Get user info from dbo.users using primary database (not oncDB)
     const userQuery = `
-      SELECT [user_id], [mrn_no], [first_name], [last_name], [dob], [gender],
-             [phone], [email], [address], [city], [state], [zip_code]
+      SELECT [user_id], [name], [email], [mobile], [mrn_no], [created_on], [status]
       FROM dbo.users
       WHERE mrn_no LIKE :mrn
     `;
 
-    const users = await oncSequelize.query(userQuery, {
+    const users = await sequelize.query(userQuery, {
       replacements: { mrn: `%${mrn}%` },
       type: Sequelize.QueryTypes.SELECT
     });
@@ -640,20 +639,20 @@ app.get('/ehr/:mrn', async (req, res) => {
     const user = users[0];
     dlog(`[EHR_API] Found user: ${user.user_id}`);
 
-    // Query 2: Get notes for this user_id
+    // Query 2: Get notes for this user_id from dbo.notes
     const notesQuery = `
-      SELECT *
+      SELECT [note_id], [doctor_id], [patient_id], [subjective], [chief_complaints], [hpi],
+             [objective], [assessment], [plan], [medication], [medical_terms],
+             [queue], [created_on], [status], [scribe_id], [scribe_edit], [doctor_edit]
       FROM dbo.notes
       WHERE status = 1
         AND queue = 'APP'
-        AND patient_id IN (
-          SELECT [user_id] FROM dbo.users WHERE mrn_no LIKE :mrn
-        )
+        AND patient_id = :patient_id
       ORDER BY created_on DESC
     `;
 
-    const notes = await oncSequelize.query(notesQuery, {
-      replacements: { mrn: `%${mrn}%` },
+    const notes = await sequelize.query(notesQuery, {
+      replacements: { patient_id: user.user_id },
       type: Sequelize.QueryTypes.SELECT
     });
 
@@ -664,28 +663,31 @@ app.get('/ehr/:mrn', async (req, res) => {
       success: true,
       patient: {
         user_id: user.user_id,
+        name: user.name || '',
         mrn: user.mrn_no,
-        firstName: user.first_name,
-        lastName: user.last_name,
-        dob: user.dob,
-        gender: user.gender,
-        phone: user.phone,
         email: user.email,
-        address: user.address,
-        city: user.city,
-        state: user.state,
-        zipCode: user.zip_code
+        mobile: user.mobile,
+        created_on: user.created_on,
+        status: user.status
       },
       notes: notes.map(note => ({
         note_id: note.note_id,
+        doctor_id: note.doctor_id,
         patient_id: note.patient_id,
-        note_text: note.note_text,
-        note_type: note.note_type,
+        subjective: note.subjective,
+        chief_complaints: note.chief_complaints,
+        hpi: note.hpi,
+        objective: note.objective,
+        assessment: note.assessment,
+        plan: note.plan,
+        medication: note.medication,
+        medical_terms: note.medical_terms,
+        queue: note.queue,
         created_on: note.created_on,
-        created_by: note.created_by,
-        updated_on: note.updated_on,
         status: note.status,
-        queue: note.queue
+        scribe_id: note.scribe_id,
+        scribe_edit: note.scribe_edit,
+        doctor_edit: note.doctor_edit
       }))
     });
   } catch (err) {
